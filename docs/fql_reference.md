@@ -47,13 +47,13 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 | `eth.src` | String | Source MAC address (`aa:bb:cc:dd:ee:ff`) |
 | `eth.dst` | String | Destination MAC address |
 | `eth.type` | UInt16 | EtherType (e.g. `0x0800` for IPv4, `0x86dd` for IPv6) |
-| `eth.vlan.id` | UInt16 | 802.1Q Virtual LAN identifier (1 to 4094) |
-| `eth.vlan.priority` | UInt8 | 802.1Q Priority Code Point (0 to 7) |
+| `vlan.id` | UInt16 | 802.1Q Virtual LAN identifier (1 to 4094) |
+| `vlan.pcp` | UInt8 | 802.1Q Priority Code Point (0 to 7) |
 | `arp.opcode` | UInt16 | ARP operation (1: Request, 2: Reply) |
-| `arp.sender.mac` | String | Sender hardware address |
-| `arp.sender.ip` | String | Sender protocol IPv4 address |
-| `arp.target.mac` | String | Target hardware address |
-| `arp.target.ip` | String | Target protocol IPv4 address |
+| `arp.src_mac` | String | Sender hardware address |
+| `arp.src_ip` | String | Sender protocol IPv4 address |
+| `arp.dst_mac` | String | Target hardware address |
+| `arp.dst_ip` | String | Target protocol IPv4 address |
 
 ### 3.2 Layer 3 Fields
 
@@ -102,8 +102,8 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 
 | Field Name | Type | Description |
 | :--- | :--- | :--- |
-| `dns.id` | UInt16 | 16-bit transaction ID |
-| `dns.qr` | Bool | Query (false) or Response (true) flag |
+| `dns.tx_id` | UInt16 | 16-bit transaction ID |
+| `dns.is_response` | Bool | Query (false) or Response (true) flag |
 | `dns.qname` | String | Queried domain name (e.g. "api.github.com") |
 | `dns.qtype` | UInt16 | Query type (1: A, 28: AAAA, 5: CNAME, 15: MX) |
 | `dns.rcode` | UInt8 | Response return code (0: NoError, 3: NXDomain) |
@@ -116,7 +116,7 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 | `tls.sni` | String | ClientHello Server Name Indication hostname |
 | `dhcp.msg_type` | UInt8 | DHCP message type (1: Discover, 2: Offer, 3: Request, 5: Ack) |
 | `ntp.stratum` | UInt8 | NTP stratum level (1: Primary reference clock) |
-| `websocket.opcode` | UInt8 | WebSocket frame opcode (1: Text, 2: Binary, 8: Close) |
+| `ws.opcode` | UInt8 | WebSocket frame opcode (1: Text, 2: Binary, 8: Close) |
 
 ---
 
@@ -168,5 +168,5 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 
 - **Monitor ARP spoofing and probe activity**:
   ```fql
-  arp and arp.sender.ip == "0.0.0.0"
+  arp and arp.src_ip == "0.0.0.0"
   ```
