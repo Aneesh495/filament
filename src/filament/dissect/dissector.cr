@@ -110,11 +110,15 @@ module Filament
         end
       end
 
+      # Some dissectors store 16-bit header fields widened to UInt32
+      # (e.g. udp.length), so wider integers are accepted when they fit.
       def uint16?(key : String) : UInt16?
         val = @fields[key]?
         case val
         when UInt16 then val
         when UInt8  then val.to_u16
+        when UInt32 then val <= UInt16::MAX ? val.to_u16 : nil
+        when Int32  then 0 <= val <= UInt16::MAX ? val.to_u16 : nil
         else             nil
         end
       end
