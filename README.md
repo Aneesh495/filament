@@ -238,28 +238,21 @@ sudo ./bin/filament -i en0 -f "tcp port 443"
 
 ```
 Usage: filament [options]
-
-Capture & Input Options:
-    -r FILE, --read FILE             Read packets from PCAP/PCAPng capture file
-    -i IFACE, --interface IFACE      Capture packets live from network interface
-    -f BPF, --bpf BPF                Berkeley Packet Filter expression for live capture
-    -m, --mmap                       Use memory-mapped IO for offline capture reading
-
-Dissection & Filtering:
-    -Y FILTER, --fql FILTER          Filament Query Language (FQL) filter expression
-    -c COUNT, --count COUNT          Stop after processing COUNT packets
-    -x, --hex                        Print packet byte hex dump alongside dissection
-
-Reporting & Output:
-    -q, --quiet                      Suppress per-packet line output
-    -s, --summary                    Display comprehensive traffic forensics report
-    -j, --json                       Output decoded packet stream as JSON lines
-    --no-color                       Disable terminal ANSI color formatting
-
-Informational:
-    -v, --version                    Display Filament version
-    -h, --help                       Show this help message
+    -r FILE, --read FILE             Read packet trace from PCAP or PCAPng file
+    -i DEV, --interface DEV          Capture live traffic from network interface
+    -f BPF, --bpf BPF                Kernel BPF capture filter for live capture (libpcap syntax)
+    -Y EXPR, --filter EXPR           Apply FQL (Filament Query Language) filter expression
+    -c COUNT, --count COUNT          Stop after reading COUNT packets
+    -x, --hexdump                    Display hexadecimal and ASCII dump for matched packets
+    -s, --stats                      Display statistical summary report upon completion
+    -j, --json                       Output packets as newline-delimited JSON
+        --no-color                   Disable ANSI colour in packet lines
+    -l, --list-interfaces            List available network interfaces for live capture
+    -v, --version                    Display version information
+    -h, --help                       Show this help guide
 ```
+
+Packet lines are coloured by protocol only when stdout is a terminal and `NO_COLOR` is unset; `--no-color` turns colour off explicitly. `-f/--bpf` applies to live capture only; use `-Y` to filter a capture file.
 
 ---
 
