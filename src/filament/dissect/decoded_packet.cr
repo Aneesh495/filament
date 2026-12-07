@@ -45,18 +45,18 @@ module Filament
 
       # Queries field across layers using dotted path (e.g. "ip.src", "tcp.dst_port")
       def field(path : String) : FieldValue?
-        parts = path.split(".", 2)
-        return nil if parts.size < 2
+        return nil unless path.includes?('.')
 
-        prefix = parts[0].downcase
-        # Find matching layer
-        target_layer = @layers.find do |l|
-          proto_name = l.protocol.to_s.downcase
-          proto_name == prefix || (proto_name == "ipv4" && prefix == "ip")
+        # Field keys carry their own protocol prefix, so look the key up in
+        # every decoded layer (outermost first) instead of guessing the
+        # layer from the prefix. Guessing missed fields whose prefix is not
+        # the layer's protocol name: vlan.* and qinq.* live on the Ethernet
+        # layer and ws.* on the WebSocket layer, so filters on them never
+        # matched.
+        @layers.each do |l|
+          return l.fields[path] if l.fields.has_key?(path)
         end
-
-        return nil unless target_layer
-        target_layer.fields[path]?
+        nil
       end
 
       # Queries field directly with explicit protocol and field name
