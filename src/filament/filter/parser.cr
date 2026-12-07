@@ -161,8 +161,16 @@ module Filament
         end
       end
 
+      # Decimal or 0x-prefixed hex. `to_i64?(16)` does not accept the "0x"
+      # prefix, so hex literals used to fall through to 0 (`eth.type ==
+      # 0x0800` compared against 0); out-of-range values were also turned
+      # into 0. Both are now parsed correctly or rejected.
       private def parse_number : Expr
-        val = @cur_token.text.to_i64?(10) || @cur_token.text.to_i64?(16) || 0_i64
+        text = @cur_token.text
+        val = text.to_i64?(prefix: true, underscore: false, strict: true)
+        unless val
+          raise ParserError.new("Invalid integer literal '#{text}'", @cur_token.line, @cur_token.col)
+        end
         NumberLiteralExpr.new(val)
       end
 
