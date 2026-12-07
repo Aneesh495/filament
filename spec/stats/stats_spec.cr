@@ -88,3 +88,41 @@ describe Filament::Stats::LatencyAnalyzer do
     analyzer.percentile(90.0).should be >= 90.0
   end
 end
+
+# Regression: the chart header printed `peak * 8 // 1000` kbps, so any peak
+# under 1 kbps showed "Peak: 0 kbps", larger peaks were truncated, and the
+# value ignored the bucket length (a 100 ms bucket understated the rate 10x).
+describe Filament::Stats::IoRateAnalyzer do
+  make_packet = ->(bytes : Int32, ts : Time) do
+    pkt = Filament::Capture::RawPacket.new(
+      data: Bytes.new(bytes, 0_u8),
+      timestamp: ts,
+      original_length: bytes.to_u32,
+      capture_length: bytes.to_u32,
+      link_type: Filament::Capture::LinkType::Ethernet
+    )
+    Filament::Dissect::DecodedPacket.new(pkt, [] of Filament::Dissect::DissectResult, 1_u64)
+  end
+  t0 = Time.utc(2026, 1, 1)
+
+  it "reports a sub-kbps peak instead of 0 kbps" do
+    rate = Filament::Stats::IoRateAnalyzer.new
+    rate.process(make_packet.call(54, t0))
+    rate.peak_bits_per_second.should eq(432.0)
+    rate.ascii_chart.should contain("Peak: 432.0 bps")
+  end
+
+  it "keeps the fractional part of a kbps peak" do
+    rate = Filament::Stats::IoRateAnalyzer.new
+    rate.process(make_packet.call(1499, t0))
+    rate.ascii_chart.should contain("Peak: 11.99 kbps")
+  end
+
+  it "scales the peak by the bucket length" do
+    rate = Filament::Stats::IoRateAnalyzer.new(Time::Span.new(nanoseconds: 100_000_000))
+    rate.process(make_packet.call(1000, t0))
+    rate.process(make_packet.call(1000, t0 + Time::Span.new(nanoseconds: 50_000_000)))
+    rate.peak_bits_per_second.should eq(160_000.0)
+    rate.ascii_chart.should contain("Peak: 160.00 kbps")
+  end
+end
