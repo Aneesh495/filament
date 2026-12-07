@@ -55,7 +55,19 @@ module Filament
       def self.parse(input : String) : Expr?
         lexer = Lexer.new(input)
         parser = new(lexer)
-        parser.parse_expression(Precedence::Lowest)
+        expr = parser.parse_expression(Precedence::Lowest)
+        parser.expect_end_of_input
+        expr
+      end
+
+      # Every token must belong to the expression. Without this check the
+      # parser stopped at the first token it could not attach and silently
+      # dropped the rest, so `tcp.dst_port == 80 udp` ran as
+      # `tcp.dst_port == 80` and `tcp )` ran as `tcp`.
+      protected def expect_end_of_input : Nil
+        tok = @cur_token.type == TokenType::Eof ? @cur_token : @peek_token
+        return if tok.type == TokenType::Eof
+        raise ParserError.new("Unexpected trailing token #{tok.type} ('#{tok.text}')", tok.line, tok.col)
       end
 
       private def next_token : Nil

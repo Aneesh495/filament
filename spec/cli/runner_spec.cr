@@ -39,6 +39,10 @@ describe Filament::Cli::Runner do
     Filament::Cli::Runner.run(["-r", pcap.path, "-Y", "tcp and"]).should eq(2)
   end
 
+  it "rejects a filter with trailing tokens" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "-Y", "tcp.dst_port == 80 udp"]).should eq(2)
+  end
+
   it "reports a non-PCAP input file as an error" do
     Filament::Cli::Runner.run(["-r", not_pcap.path]).should eq(1)
   end

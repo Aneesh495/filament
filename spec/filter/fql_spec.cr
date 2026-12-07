@@ -54,6 +54,29 @@ describe Filament::Filter::Parser do
     bin.op.should eq(Filament::Filter::TokenType::And)
     bin.left.is_a?(Filament::Filter::BinaryOpExpr).should be_true
   end
+
+  # Regression: tokens after a complete expression were silently dropped,
+  # so these filters ran as their first clause instead of being rejected.
+  [
+    "tcp.dst_port == 80 udp",
+    "tcp tcp",
+    "tcp )",
+    "tcp_and(",
+    "(tcp) udp",
+    "tcp.dst_port == 80 junk garbage",
+  ].each do |query|
+    it "rejects trailing tokens in '#{query}'" do
+      expect_raises(Filament::Filter::ParserError, /trailing token/) do
+        Filament::Filter::Parser.parse(query)
+      end
+    end
+  end
+
+  it "still accepts complete expressions" do
+    ["tcp", "(tcp or udp) and dns", "not (tcp)", "tcp.dst_port == 80 and udp"].each do |query|
+      Filament::Filter::Parser.parse(query).should_not be_nil
+    end
+  end
 end
 
 describe Filament::Filter::FilterVM do
