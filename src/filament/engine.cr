@@ -147,10 +147,12 @@ module Filament
     def run_pcap(path : String, max_packets : UInt64? = nil, &block : Dissect::DecodedPacket ->) : Nil
       Capture::PcapReader.open(path) do |reader|
         reader.each do |raw_pkt|
-          process_raw_packet(raw_pkt, &block)
+          # Check the limit before decoding so that `-c 0` reads nothing
+          # instead of one packet.
           if (limit = max_packets) && @packets_processed >= limit
             break
           end
+          process_raw_packet(raw_pkt, &block)
         end
       end
     end
