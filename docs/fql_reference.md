@@ -98,6 +98,8 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 | `udp.port` | UInt16 | Matches either source or destination UDP port |
 | `udp.length` | UInt16 | Total UDP datagram length (header + payload) |
 
+`ip.addr`, `ipv6.addr`, `tcp.port` and `udp.port` match if either the source or the destination matches (`tcp.port == 80`, `ip.addr in 10.0.0.0/8`). `!=` is the exception: `ip.addr != 10.0.0.1` matches only packets where neither side is `10.0.0.1`.
+
 ### 3.4 Layer 7 Fields
 
 | Field Name | Type | Description |

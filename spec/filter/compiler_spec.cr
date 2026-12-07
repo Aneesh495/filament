@@ -55,3 +55,54 @@ describe "FQL compiler register allocation" do
     end
   end
 end
+
+# ip.addr, ipv6.addr, tcp.port and udp.port are documented in
+# docs/fql_reference.md as matching either direction, but no dissector sets
+# them, so every filter on them used to match nothing ('!=' matched all).
+describe "FQL either-direction fields" do
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer2::EthernetDissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer3::IPv4Dissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer4::TcpDissector.new)
+
+  # Ethernet / IPv4 / TCP, 192.168.1.50:1234 -> 8.8.8.8:443, SYN
+  raw_bytes = Bytes[
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0x08, 0x00,
+    0x45, 0x00, 0x00, 0x28, 0x00, 0x01, 0x40, 0x00, 0x40, 0x06, 0x00, 0x00,
+    0xc0, 0xa8, 0x01, 0x32, 0x08, 0x08, 0x08, 0x08,
+    0x04, 0xd2, 0x01, 0xbb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x50, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]
+  decoded = Filament::Dissect::DecodedPacket.decode(Filament::Capture::RawPacket.new(
+    data: raw_bytes,
+    timestamp: Time.utc,
+    original_length: raw_bytes.size.to_u32,
+    capture_length: raw_bytes.size.to_u32,
+    link_type: Filament::Capture::LinkType::Ethernet
+  ))
+
+  {
+    "tcp.port == 443"                                => true,
+    "tcp.port == 1234"                               => true,
+    "tcp.port == 80"                                 => false,
+    "tcp.port == 80 or tcp.port == 443"              => true,
+    "tcp.port != 80"                                 => true,
+    "tcp.port != 443"                                => false,
+    "tcp.port > 1000"                                => true,
+    "443 == tcp.port"                                => true,
+    "tcp.port"                                       => true,
+    "udp.port == 443"                                => false,
+    "ip.addr == 8.8.8.8"                             => true,
+    "ip.addr == 192.168.1.50"                        => true,
+    "ip.addr == 10.0.0.1"                            => false,
+    "ip.addr != 8.8.8.8"                             => false,
+    "ip.addr in 8.0.0.0/8"                           => true,
+    "ip.addr in 10.0.0.0/8"                          => false,
+    "tcp and ip.addr == 8.8.8.8 and tcp.port == 443" => true,
+    "not (ip.addr == 8.8.8.8)"                       => false,
+  }.each do |query, expected|
+    it "evaluates '#{query}' as #{expected}" do
+      compiled = Filament::Filter::Compiler.compile(Filament::Filter::Parser.parse(query))
+      Filament::Filter::FilterVM.match?(compiled, decoded).should eq(expected)
+    end
+  end
+end
