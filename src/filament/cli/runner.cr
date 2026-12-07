@@ -157,15 +157,15 @@ module Filament
             STDERR.puts "filament: error reading '#{pcap_path}': #{ex.message}"
             return 1
           end
-        elsif iface_name = interface
+        elsif (iface_name = interface) && max_packets != 0
           live = Capture::LiveCapture.new(iface_name)
           count = 0_u64
           live.each do |raw_pkt|
-            engine.process_raw_packet(raw_pkt, &on_packet)
-            count += 1
             if (limit = max_packets) && count >= limit
               break
             end
+            engine.process_raw_packet(raw_pkt, &on_packet)
+            count += 1
           end
         end
 
