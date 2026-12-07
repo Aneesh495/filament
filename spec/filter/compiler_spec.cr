@@ -106,3 +106,70 @@ describe "FQL either-direction fields" do
     end
   end
 end
+
+# Regression: protocol presence compared the keyword with the layer's
+# protocol name, so the short keywords the parser accepts (eth, ssl, bootp,
+# ws) never matched, and neither did vlan (VLAN tags are decoded inside the
+# Ethernet layer).
+describe "FQL protocol keywords" do
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer2::EthernetDissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer3::IPv4Dissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer4::TcpDissector.new)
+
+  make_packet = ->(bytes : Bytes) do
+    Filament::Dissect::DecodedPacket.decode(Filament::Capture::RawPacket.new(
+      data: bytes,
+      timestamp: Time.utc,
+      original_length: bytes.size.to_u32,
+      capture_length: bytes.size.to_u32,
+      link_type: Filament::Capture::LinkType::Ethernet
+    ))
+  end
+  ip_tcp = Bytes[
+    0x45, 0x00, 0x00, 0x28, 0x00, 0x01, 0x40, 0x00, 0x40, 0x06, 0x00, 0x00,
+    0x0a, 0x00, 0x00, 0x01, 0x0a, 0x00, 0x00, 0x02,
+    0x04, 0xd2, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x50, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]
+  macs = Bytes[0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb]
+  plain = make_packet.call(macs + Bytes[0x08, 0x00] + ip_tcp)
+  tagged = make_packet.call(macs + Bytes[0x81, 0x00, 0x00, 0x64, 0x08, 0x00] + ip_tcp)
+
+  ws_pkt = Filament::Dissect::DecodedPacket.new(
+    Filament::Capture::RawPacket.new(
+      data: Bytes.new(2, 0_u8),
+      timestamp: Time.utc,
+      original_length: 2_u32,
+      capture_length: 2_u32,
+      link_type: Filament::Capture::LinkType::Ethernet
+    ),
+    [
+      Filament::Dissect::DissectResult.new(Filament::Dissect::Protocol::Tls, 0_u32, 0_u32),
+      Filament::Dissect::DissectResult.new(Filament::Dissect::Protocol::Dhcp, 0_u32, 0_u32),
+      Filament::Dissect::DissectResult.new(Filament::Dissect::Protocol::WebSocket, 0_u32, 0_u32),
+    ],
+    1_u64
+  )
+
+  {
+    {"eth", plain, true},
+    {"ethernet", plain, true},
+    {"eth and tcp", plain, true},
+    {"ip", plain, true},
+    {"vlan", plain, false},
+    {"vlan", tagged, true},
+    {"vlan and tcp.dst_port == 80", tagged, true},
+    {"ssl", ws_pkt, true},
+    {"tls", ws_pkt, true},
+    {"bootp", ws_pkt, true},
+    {"ws", ws_pkt, true},
+    {"websocket", ws_pkt, true},
+    {"ssl", plain, false},
+    {"udp", plain, false},
+  }.each do |query, pkt, expected|
+    it "evaluates '#{query}' as #{expected}" do
+      compiled = Filament::Filter::Compiler.compile(Filament::Filter::Parser.parse(query))
+      Filament::Filter::FilterVM.match?(compiled, pkt).should eq(expected)
+    end
+  end
+end
