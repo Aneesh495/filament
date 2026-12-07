@@ -11,6 +11,7 @@
 # =============================================================================
 
 require "../dissect/decoded_packet"
+require "../util/format"
 
 module Filament
   module Stats
@@ -75,6 +76,12 @@ module Filament
         @buckets.values.max_of(&.packet_count)
       end
 
+      # Peak throughput in bits per second, scaled by the bucket length so
+      # that sub-second (or multi-second) buckets report a true rate.
+      def peak_bits_per_second : Float64
+        peak_bytes_per_bucket.to_f64 * 8.0 / @bucket_duration.total_seconds
+      end
+
       # Generates a text ASCII sparkline graph representing throughput over time
       def ascii_chart(width : Int32 = 60) : String
         return "No traffic recorded" if @buckets.empty?
@@ -90,7 +97,7 @@ module Filament
 
         String.build do |io|
           io << "Time-bucket throughput graph (Bucket = " << @bucket_duration << "):\n"
-          io << "Peak: " << (peak * 8 // 1000) << " kbps\n["
+          io << "Peak: " << Util::Format.human_bits_per_sec(peak_bits_per_second) << "\n["
 
           (min_k..max_k).each do |k|
             b = @buckets[k]?
