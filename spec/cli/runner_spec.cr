@@ -98,3 +98,42 @@ describe "Filament::Engine#run_pcap packet limit" do
     engine.packets_processed.should eq(3_u64)
   end
 end
+
+describe "FQL field registry" do
+  pcap = File.tempfile("filament_fields", ".pcap")
+  Filament::Capture::PcapWriter.open(pcap.path) do |writer|
+    eth_ipv4_tcp = Bytes[
+      0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0x08, 0x00,
+      0x45, 0x00, 0x00, 0x28, 0x00, 0x01, 0x40, 0x00, 0x40, 0x06, 0x00, 0x00,
+      0x0a, 0x00, 0x00, 0x01, 0x0a, 0x00, 0x00, 0x02,
+      0x04, 0xd2, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+      0x50, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ]
+    writer.write_packet(eth_ipv4_tcp, Time.utc(2026, 1, 1))
+  end
+
+  # Regression: a misspelled or unsupported field used to compile and match
+  # nothing, so the run exited 0 with no output.
+  ["bogus.field == 1", "tcp.dstport == 80", "tcp_and", "not bogus.x == 1", "tcp and bogus == 2"].each do |query|
+    it "rejects the unknown field in '#{query}'" do
+      Filament::Cli::Runner.run(["-r", pcap.path, "-Y", query]).should eq(2)
+    end
+  end
+
+  ["tcp.dst_port == 80", "tcp.port == 80", "ip.addr == 10.0.0.1", "tcp", "dns"].each do |query|
+    it "accepts the known field or protocol in '#{query}'" do
+      Filament::Cli::Runner.run(["-r", pcap.path, "-Y", query]).should eq(0)
+    end
+  end
+
+  it "keeps the registry in sync with the fields the dissectors store" do
+    root = File.expand_path("../..", __DIR__)
+    stored = Set(String).new
+    Dir.glob(File.join(root, "src/filament/dissect/**/*.cr")).each do |file|
+      File.read(file).scan(/fields\["([a-z0-9_.]+)"\]/) { |m| stored << m[1] }
+    end
+    stored.size.should be > 100
+    missing = stored.reject { |f| Filament::Filter::FieldRegistry.known?(f) }
+    missing.should eq([] of String)
+  end
+end
