@@ -22,6 +22,7 @@ module Filament
         pcap_file : String? = nil
         interface : String? = nil
         filter_expr : String? = nil
+        bpf_expr : String? = nil
         max_packets : UInt64? = nil
         show_hexdump = false
         show_stats = false
@@ -39,6 +40,10 @@ module Filament
 
             opts.on("-i DEV", "--interface DEV", "Capture live traffic from network interface") do |dev|
               interface = dev
+            end
+
+            opts.on("-f BPF", "--bpf BPF", "Kernel BPF capture filter for live capture (libpcap syntax)") do |expr|
+              bpf_expr = expr
             end
 
             opts.on("-Y EXPR", "--filter EXPR", "Apply FQL (Filament Query Language) filter expression") do |expr|
@@ -84,6 +89,11 @@ module Filament
 
         if cnt = bad_count
           STDERR.puts "filament: --count expects a non-negative integer, got '#{cnt}'"
+          return 2
+        end
+
+        if bpf_expr && !interface
+          STDERR.puts "filament: --bpf applies to live capture only (use it with -i); use -Y to filter a capture file"
           return 2
         end
 
@@ -158,14 +168,23 @@ module Filament
             return 1
           end
         elsif (iface_name = interface) && max_packets != 0
-          live = Capture::LiveCapture.new(iface_name)
-          count = 0_u64
-          live.each do |raw_pkt|
-            if (limit = max_packets) && count >= limit
-              break
+          begin
+            live = Capture::LiveCapture.new(iface_name, filter: bpf_expr)
+          rescue ex : Capture::LiveCaptureError
+            STDERR.puts "filament: #{ex.message}"
+            return 1
+          end
+          begin
+            count = 0_u64
+            live.each do |raw_pkt|
+              if (limit = max_packets) && count >= limit
+                break
+              end
+              engine.process_raw_packet(raw_pkt, &on_packet)
+              count += 1
             end
-            engine.process_raw_packet(raw_pkt, &on_packet)
-            count += 1
+          ensure
+            live.close
           end
         end
 

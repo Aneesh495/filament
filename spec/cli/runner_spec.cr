@@ -43,6 +43,14 @@ describe Filament::Cli::Runner do
     Filament::Cli::Runner.run(["-r", pcap.path, "-Y", "tcp.dst_port == 80 udp"]).should eq(2)
   end
 
+  it "rejects --bpf without a live interface" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "-f", "tcp port 80"]).should eq(2)
+  end
+
+  it "reports a live capture device that cannot be opened instead of crashing" do
+    Filament::Cli::Runner.run(["-i", "filament-no-such-dev0", "-c", "1"]).should eq(1)
+  end
+
   it "reports a non-PCAP input file as an error" do
     Filament::Cli::Runner.run(["-r", not_pcap.path]).should eq(1)
   end
