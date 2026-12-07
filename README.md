@@ -179,7 +179,7 @@ Filter by CIDR subnet membership:
 Generate a summary report including protocol hierarchy distributions, top endpoints, bidirectional conversations, and TCP anomalies:
 
 ```bash
-./bin/filament -r traffic.pcap -q --summary
+./bin/filament -r traffic.pcap -s
 ```
 
 Example report output:
