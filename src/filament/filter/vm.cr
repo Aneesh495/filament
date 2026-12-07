@@ -75,12 +75,15 @@ module Filament
               regs[ins.dst] = false
             end
           when Opcode::CheckCidr
+            # The right operand is a register like any other binary op. The
+            # compiler loads CIDR literals into it as their text, and the
+            # instruction's const_idx is not set for this opcode (it defaults
+            # to 0, i.e. an unrelated constant), so it must not be consulted.
             ip_val = regs[ins.src1]
-            cidr_val = consts[ins.const_idx]? || regs[ins.src2]
+            cidr_val = regs[ins.src2]
 
-            regs[ins.dst] = if ip_val.is_a?(String) && cidr_val.is_a?(CidrLiteralExpr)
-                              target_ip = IpLiteralExpr.new(ip_val).ip_u32
-                              cidr_val.matches?(target_ip)
+            regs[ins.dst] = if ip_val.is_a?(String) && cidr_val.is_a?(String)
+                              CidrLiteralExpr.new(cidr_val).matches?(IpLiteralExpr.new(ip_val).ip_u32)
                             else
                               false
                             end
