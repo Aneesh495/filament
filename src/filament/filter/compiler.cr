@@ -101,11 +101,13 @@ module Filament
           emit(Instruction.new(Opcode::LoadField, dst: dst, const_idx: c_idx))
           dst
         when UnaryOpExpr
+          # Registers are a stack: the result must stay in the lowest register
+          # this expression allocated. Negate in place rather than allocating a
+          # new register and then popping it (which left the result in a freed
+          # slot that the next allocation overwrote).
           sub_reg = compile_expr(expr.expr)
-          dst = alloc_reg
-          emit(Instruction.new(Opcode::LogicalNot, dst: dst, src1: sub_reg))
-          free_reg # free sub_reg
-          dst
+          emit(Instruction.new(Opcode::LogicalNot, dst: sub_reg, src1: sub_reg))
+          sub_reg
         when BinaryOpExpr
           compile_binary(expr)
         else
@@ -126,7 +128,9 @@ module Filament
         else
           left_reg = compile_expr(expr.left)
           right_reg = compile_expr(expr.right)
-          dst = alloc_reg
+          # Result goes into left_reg (the VM reads both operands before
+          # writing dst), so only right_reg is popped and the result stays live.
+          dst = left_reg
 
           op_code = case expr.op
                     when TokenType::Eq    then Opcode::CmpEq
@@ -142,7 +146,6 @@ module Filament
 
           emit(Instruction.new(op_code, dst: dst, src1: left_reg, src2: right_reg))
           free_reg # right_reg
-          free_reg # left_reg
           dst
         end
       end
