@@ -45,11 +45,7 @@ module Filament
             regs[ins.dst] = val
           when Opcode::CheckProto
             pname = consts[ins.const_idx].as(String).downcase
-            has = packet.layers.any? do |l|
-              l_name = l.protocol.to_s.downcase
-              l_name == pname || (l_name == "ipv4" && pname == "ip")
-            end
-            regs[ins.dst] = has
+            regs[ins.dst] = protocol_present?(packet, pname)
           when Opcode::CmpEq
             v1 = regs[ins.src1]
             v2 = regs[ins.src2]
@@ -114,6 +110,27 @@ module Filament
         end
 
         true
+      end
+
+      # Short protocol keywords accepted by the parser, mapped to the layer
+      # protocol they stand for.
+      PROTOCOL_ALIASES = {
+        "eth"   => "ethernet",
+        "ip"    => "ipv4",
+        "ssl"   => "tls",
+        "bootp" => "dhcp",
+        "ws"    => "websocket",
+      }
+
+      # True if the packet carries the named protocol. The Ethernet dissector
+      # decodes 802.1Q / QinQ tags in place (no separate VLAN layer), so
+      # `vlan` checks for the tag fields instead.
+      private def self.protocol_present?(packet : Dissect::DecodedPacket, pname : String) : Bool
+        if pname == "vlan"
+          return packet.layers.any? { |l| l.fields.has_key?("vlan.id") || l.fields.has_key?("qinq.outer_vid") }
+        end
+        target = PROTOCOL_ALIASES[pname]? || pname
+        packet.layers.any? { |l| l.protocol.to_s.downcase == target }
       end
 
       # Coerces any FieldValue to boolean truthiness
