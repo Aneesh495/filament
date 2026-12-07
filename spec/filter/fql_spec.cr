@@ -160,3 +160,59 @@ describe Filament::Filter::FilterVM do
     end
   end
 end
+
+# Regression: field lookup picked the layer from the field prefix, so fields
+# whose prefix is not their layer's protocol name were unreachable: vlan.*
+# (set by the Ethernet dissector) and ws.* (WebSocket layer) never matched.
+describe "FQL field lookup" do
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer2::EthernetDissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer3::IPv4Dissector.new)
+  Filament::Dissect::DissectorRegistry.instance.register(Filament::Dissect::Layer4::TcpDissector.new)
+
+  vlan_bytes = Bytes[
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+    0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb,
+    0x81, 0x00, 0xa0, 0x64, 0x08, 0x00, # 802.1Q PCP 5, VID 100, inner IPv4
+    0x45, 0x00, 0x00, 0x28, 0x00, 0x01, 0x40, 0x00, 0x40, 0x06, 0x00, 0x00,
+    0x0a, 0x00, 0x00, 0x01, 0x0a, 0x00, 0x00, 0x02,
+    0x04, 0xd2, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x50, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]
+  vlan_pkt = Filament::Dissect::DecodedPacket.decode(Filament::Capture::RawPacket.new(
+    data: vlan_bytes,
+    timestamp: Time.utc,
+    original_length: vlan_bytes.size.to_u32,
+    capture_length: vlan_bytes.size.to_u32,
+    link_type: Filament::Capture::LinkType::Ethernet
+  ))
+
+  ws_fields = Hash(String, Filament::Dissect::FieldValue).new
+  ws_fields["ws.opcode"] = 1_u32
+  ws_pkt = Filament::Dissect::DecodedPacket.new(
+    Filament::Capture::RawPacket.new(
+      data: Bytes.new(2, 0_u8),
+      timestamp: Time.utc,
+      original_length: 2_u32,
+      capture_length: 2_u32,
+      link_type: Filament::Capture::LinkType::Ethernet
+    ),
+    [Filament::Dissect::DissectResult.new(Filament::Dissect::Protocol::WebSocket, 0_u32, 0_u32, ws_fields)],
+    1_u64
+  )
+
+  {
+    {"vlan.id == 100", vlan_pkt, true},
+    {"vlan.pcp == 5", vlan_pkt, true},
+    {"vlan.id == 200", vlan_pkt, false},
+    {"vlan.id == 100 and tcp.dst_port == 80", vlan_pkt, true},
+    {"ip.src == 10.0.0.1", vlan_pkt, true},
+    {"ws.opcode == 1", ws_pkt, true},
+    {"ws.opcode == 2", ws_pkt, false},
+    {"no_dot_field", vlan_pkt, false},
+  }.each do |query, pkt, expected|
+    it "evaluates '#{query}' as #{expected}" do
+      compiled = Filament::Filter::Compiler.compile(Filament::Filter::Parser.parse(query))
+      Filament::Filter::FilterVM.match?(compiled, pkt).should eq(expected)
+    end
+  end
+end
