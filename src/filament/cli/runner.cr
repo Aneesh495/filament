@@ -18,6 +18,12 @@ require "../engine"
 module Filament
   module Cli
     class Runner
+      # Colour packet lines only when writing to a terminal and NO_COLOR
+      # (https://no-color.org) is unset or empty.
+      def self.default_color?(tty : Bool, no_color : String?) : Bool
+        tty && (no_color.nil? || no_color.empty?)
+      end
+
       def self.run(args : Array(String) = ARGV) : Int32
         pcap_file : String? = nil
         interface : String? = nil
@@ -27,6 +33,7 @@ module Filament
         show_hexdump = false
         show_stats = false
         json_output = false
+        use_color = default_color?(STDOUT.tty?, ENV["NO_COLOR"]?)
         list_ifaces = false
         bad_count : String? = nil
 
@@ -65,6 +72,10 @@ module Filament
 
             opts.on("-j", "--json", "Output packets as newline-delimited JSON") do
               json_output = true
+            end
+
+            opts.on("--no-color", "Disable ANSI colour in packet lines") do
+              use_color = false
             end
 
             opts.on("-l", "--list-interfaces", "List available network interfaces for live capture") do
@@ -146,8 +157,7 @@ module Filament
           else
             summary_str = decoded.summary
             top_proto = decoded.highest_protocol
-            colorized = Util::Ansi.colorize_protocol(top_proto, summary_str)
-            puts colorized
+            puts(use_color ? Util::Ansi.colorize_protocol(top_proto, summary_str) : summary_str)
 
             if show_hexdump
               puts decoded.hex_dump
