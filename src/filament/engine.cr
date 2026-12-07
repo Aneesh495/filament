@@ -45,6 +45,7 @@ require "./flow/record"
 require "./flow/table"
 require "./filter/parser"
 require "./filter/compiler"
+require "./filter/fields"
 require "./filter/vm"
 require "./stats/hierarchy"
 require "./stats/endpoints"
@@ -90,6 +91,9 @@ module Filament
       # Compile FQL filter if provided
       @compiled_filter = if f = @filter_expr
                            ast = Filter::Parser.parse(f)
+                           # A field no dissector stores can never match, so
+                           # reject it instead of returning no packets.
+                           Filter::FieldRegistry.validate!(ast)
                            Filter::Compiler.compile(ast)
                          else
                            Filter::CompiledFilter.accept_all

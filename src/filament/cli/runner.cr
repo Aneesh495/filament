@@ -130,7 +130,7 @@ module Filament
 
         engine = begin
           Engine.new(filter_expr: filter_expr)
-        rescue ex : Filter::LexerError | Filter::ParserError
+        rescue ex : Filter::LexerError | Filter::ParserError | Filter::UnknownFieldError
           STDERR.puts "filament: invalid filter expression: #{ex.message}"
           return 2
         end
