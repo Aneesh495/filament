@@ -27,51 +27,64 @@ module Filament
         show_stats = false
         json_output = false
         list_ifaces = false
+        bad_count : String? = nil
 
-        parser = OptionParser.parse(args) do |opts|
-          opts.banner = "Usage: filament [options]"
+        begin
+          OptionParser.parse(args) do |opts|
+            opts.banner = "Usage: filament [options]"
 
-          opts.on("-r FILE", "--read FILE", "Read packet trace from PCAP or PCAPng file") do |f|
-            pcap_file = f
+            opts.on("-r FILE", "--read FILE", "Read packet trace from PCAP or PCAPng file") do |f|
+              pcap_file = f
+            end
+
+            opts.on("-i DEV", "--interface DEV", "Capture live traffic from network interface") do |dev|
+              interface = dev
+            end
+
+            opts.on("-Y EXPR", "--filter EXPR", "Apply FQL (Filament Query Language) filter expression") do |expr|
+              filter_expr = expr
+            end
+
+            opts.on("-c COUNT", "--count COUNT", "Stop after reading COUNT packets") do |cnt|
+              max_packets = cnt.to_u64?
+              bad_count = cnt unless max_packets
+            end
+
+            opts.on("-x", "--hexdump", "Display hexadecimal and ASCII dump for matched packets") do
+              show_hexdump = true
+            end
+
+            opts.on("-s", "--stats", "Display statistical summary report upon completion") do
+              show_stats = true
+            end
+
+            opts.on("-j", "--json", "Output packets as newline-delimited JSON") do
+              json_output = true
+            end
+
+            opts.on("-l", "--list-interfaces", "List available network interfaces for live capture") do
+              list_ifaces = true
+            end
+
+            opts.on("-v", "--version", "Display version information") do
+              puts "filament #{Filament::VERSION}"
+              exit 0
+            end
+
+            opts.on("-h", "--help", "Show this help guide") do
+              puts opts
+              exit 0
+            end
           end
+        rescue ex : OptionParser::Exception
+          STDERR.puts "filament: #{ex.message}"
+          STDERR.puts "Run 'filament --help' for usage guide."
+          return 2
+        end
 
-          opts.on("-i DEV", "--interface DEV", "Capture live traffic from network interface") do |dev|
-            interface = dev
-          end
-
-          opts.on("-Y EXPR", "--filter EXPR", "Apply FQL (Filament Query Language) filter expression") do |expr|
-            filter_expr = expr
-          end
-
-          opts.on("-c COUNT", "--count COUNT", "Stop after reading COUNT packets") do |cnt|
-            max_packets = cnt.to_u64?
-          end
-
-          opts.on("-x", "--hexdump", "Display hexadecimal and ASCII dump for matched packets") do
-            show_hexdump = true
-          end
-
-          opts.on("-s", "--stats", "Display statistical summary report upon completion") do
-            show_stats = true
-          end
-
-          opts.on("-j", "--json", "Output packets as newline-delimited JSON") do
-            json_output = true
-          end
-
-          opts.on("-l", "--list-interfaces", "List available network interfaces for live capture") do
-            list_ifaces = true
-          end
-
-          opts.on("-v", "--version", "Display version information") do
-            puts "filament #{Filament::VERSION}"
-            exit 0
-          end
-
-          opts.on("-h", "--help", "Show this help guide") do
-            puts opts
-            exit 0
-          end
+        if cnt = bad_count
+          STDERR.puts "filament: --count expects a non-negative integer, got '#{cnt}'"
+          return 2
         end
 
         if list_ifaces
@@ -94,7 +107,12 @@ module Filament
           return 1
         end
 
-        engine = Engine.new(filter_expr: filter_expr)
+        engine = begin
+          Engine.new(filter_expr: filter_expr)
+        rescue ex : Filter::LexerError | Filter::ParserError
+          STDERR.puts "filament: invalid filter expression: #{ex.message}"
+          return 2
+        end
 
         # Setup Ctrl+C trap to flush stats cleanly
         interrupted = false
@@ -133,7 +151,12 @@ module Filament
             return 1
           end
 
-          engine.run_pcap(pcap_path, max_packets: max_packets, &on_packet)
+          begin
+            engine.run_pcap(pcap_path, max_packets: max_packets, &on_packet)
+          rescue ex : Capture::PcapError | Capture::PcapngError
+            STDERR.puts "filament: error reading '#{pcap_path}': #{ex.message}"
+            return 1
+          end
         elsif iface_name = interface
           live = Capture::LiveCapture.new(iface_name)
           count = 0_u64
