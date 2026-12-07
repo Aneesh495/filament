@@ -51,6 +51,17 @@ describe Filament::Cli::Runner do
     Filament::Cli::Runner.run(["-i", "filament-no-such-dev0", "-c", "1"]).should eq(1)
   end
 
+  it "accepts the documented --no-color flag" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "--no-color"]).should eq(0)
+  end
+
+  it "colours packet lines only on a terminal without NO_COLOR" do
+    Filament::Cli::Runner.default_color?(true, nil).should be_true
+    Filament::Cli::Runner.default_color?(true, "").should be_true
+    Filament::Cli::Runner.default_color?(true, "1").should be_false
+    Filament::Cli::Runner.default_color?(false, nil).should be_false
+  end
+
   it "reports a non-PCAP input file as an error" do
     Filament::Cli::Runner.run(["-r", not_pcap.path]).should eq(1)
   end
