@@ -1,0 +1,45 @@
+require "../spec_helper"
+require "../../src/filament/cli/runner"
+
+# Regression: bad command-line input used to crash with an unhandled
+# exception and stack trace (unknown flag, missing value, malformed filter,
+# non-PCAP file). It now reports a one-line error and a non-zero status.
+describe Filament::Cli::Runner do
+  pcap = File.tempfile("filament_cli", ".pcap")
+  Filament::Capture::PcapWriter.open(pcap.path) do |writer|
+    eth_ipv4_tcp = Bytes[
+      0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0x08, 0x00,
+      0x45, 0x00, 0x00, 0x28, 0x00, 0x01, 0x40, 0x00, 0x40, 0x06, 0x00, 0x00,
+      0x0a, 0x00, 0x00, 0x01, 0x0a, 0x00, 0x00, 0x02,
+      0x04, 0xd2, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+      0x50, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ]
+    writer.write_packet(eth_ipv4_tcp, Time.utc(2026, 1, 1))
+  end
+  not_pcap = File.tempfile("filament_cli_bad", ".pcap")
+  File.write(not_pcap.path, "this is not a capture file")
+
+  it "returns 0 for a valid run" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "-Y", "tcp.dst_port == 80"]).should eq(0)
+  end
+
+  it "rejects an unknown option" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "--bogus"]).should eq(2)
+  end
+
+  it "rejects an option missing its value" do
+    Filament::Cli::Runner.run(["-r"]).should eq(2)
+  end
+
+  it "rejects a non-numeric --count" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "-c", "abc"]).should eq(2)
+  end
+
+  it "rejects a malformed filter expression" do
+    Filament::Cli::Runner.run(["-r", pcap.path, "-Y", "tcp and"]).should eq(2)
+  end
+
+  it "reports a non-PCAP input file as an error" do
+    Filament::Cli::Runner.run(["-r", not_pcap.path]).should eq(1)
+  end
+end
