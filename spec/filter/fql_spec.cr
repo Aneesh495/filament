@@ -118,4 +118,22 @@ describe Filament::Filter::FilterVM do
     compiled = Filament::Filter::Compiler.compile(ast)
     Filament::Filter::FilterVM.match?(compiled, decoded).should be_false
   end
+
+  # Regression: 'in <CIDR>' never matched because the VM read an unrelated
+  # constant instead of the CIDR operand register.
+  {
+    "ip.src in 192.168.0.0/16"                                => true,
+    "ip.src in 192.168.1.50/32"                               => true,
+    "ip.dst in 8.0.0.0/8"                                     => true,
+    "ip.src in 10.0.0.0/8"                                    => false,
+    "ip.src in 192.168.0.0/16 and not (ip.dst in 10.0.0.0/8)" => true,
+    "ip.src in 192.168.0.0/16 and tcp.dst_port == 443"        => true,
+    "ip.src in 0.0.0.0/0"                                     => true,
+  }.each do |query, expected|
+    it "evaluates CIDR membership '#{query}' as #{expected}" do
+      ast = Filament::Filter::Parser.parse(query)
+      compiled = Filament::Filter::Compiler.compile(ast)
+      Filament::Filter::FilterVM.match?(compiled, decoded).should eq(expected)
+    end
+  end
 end
