@@ -40,6 +40,8 @@ Operators are listed in order of evaluation precedence from highest to lowest:
 
 ## 3. Supported Protocol Field Dictionary
 
+A filter that names a field outside this dictionary and the additional fields the dissectors store (for example a misspelling such as `tcp.dstport`) is rejected with `invalid filter expression: unknown FQL field ...` and exit status 2. Field names are case-sensitive and lowercase.
+
 ### 3.1 Layer 2 Fields
 
 | Field Name | Type | Description |
