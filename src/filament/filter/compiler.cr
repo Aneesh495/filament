@@ -96,6 +96,10 @@ module Filament
           emit(Instruction.new(Opcode::CheckProto, dst: dst, const_idx: c_idx))
           dst
         when FieldAccessExpr
+          if pair = EITHER_DIRECTION_FIELDS[expr.field_name]?
+            # Bare `tcp.port` is true when either side is set.
+            return compile_expr(BinaryOpExpr.new(FieldAccessExpr.new(pair[0]), TokenType::Or, FieldAccessExpr.new(pair[1])))
+          end
           dst = alloc_reg
           c_idx = add_const(expr.field_name)
           emit(Instruction.new(Opcode::LoadField, dst: dst, const_idx: c_idx))
@@ -118,6 +122,39 @@ module Filament
         end
       end
 
+      # Fields that match either direction of a connection, as documented in
+      # docs/fql_reference.md. They are not stored by any dissector; the
+      # compiler expands them into the source and destination fields.
+      EITHER_DIRECTION_FIELDS = {
+        "ip.addr"   => {"ip.src", "ip.dst"},
+        "ipv6.addr" => {"ipv6.src", "ipv6.dst"},
+        "tcp.port"  => {"tcp.src_port", "tcp.dst_port"},
+        "udp.port"  => {"udp.src_port", "udp.dst_port"},
+      }
+
+      private def either_direction(expr : Expr) : {String, String}?
+        expr.is_a?(FieldAccessExpr) ? EITHER_DIRECTION_FIELDS[expr.field_name]? : nil
+      end
+
+      # Rewrites a comparison on an either-direction field into the source
+      # and destination comparisons. `!=` must hold for both sides (the
+      # packet does not involve that value at all); every other operator
+      # matches if either side matches.
+      private def expand_either_direction(expr : BinaryOpExpr) : Expr?
+        combine = expr.op == TokenType::Ne ? TokenType::And : TokenType::Or
+        if pair = either_direction(expr.left)
+          BinaryOpExpr.new(
+            BinaryOpExpr.new(FieldAccessExpr.new(pair[0]), expr.op, expr.right),
+            combine,
+            BinaryOpExpr.new(FieldAccessExpr.new(pair[1]), expr.op, expr.right))
+        elsif pair = either_direction(expr.right)
+          BinaryOpExpr.new(
+            BinaryOpExpr.new(expr.left, expr.op, FieldAccessExpr.new(pair[0])),
+            combine,
+            BinaryOpExpr.new(expr.left, expr.op, FieldAccessExpr.new(pair[1])))
+        end
+      end
+
       # Compiles binary operators with short-circuit evaluation for AND / OR
       private def compile_binary(expr : BinaryOpExpr) : UInt8
         case expr.op
@@ -126,6 +163,9 @@ module Filament
         when TokenType::Or
           compile_short_circuit_or(expr)
         else
+          if expanded = expand_either_direction(expr)
+            return compile_expr(expanded)
+          end
           left_reg = compile_expr(expr.left)
           right_reg = compile_expr(expr.right)
           # Result goes into left_reg (the VM reads both operands before
