@@ -72,6 +72,22 @@ describe Filament::Filter::Parser do
     end
   end
 
+  # Regression: hex literals and out-of-range integers silently became 0.
+  {"0x50" => 80_i64, "0X1bb" => 443_i64, "0x0800" => 2048_i64, "80" => 80_i64, "010" => 10_i64}.each do |text, value|
+    it "parses integer literal #{text} as #{value}" do
+      ast = Filament::Filter::Parser.parse("tcp.dst_port == #{text}").as(Filament::Filter::BinaryOpExpr)
+      ast.right.as(Filament::Filter::NumberLiteralExpr).value.should eq(value)
+    end
+  end
+
+  ["0x", "99999999999999999999"].each do |text|
+    it "rejects invalid integer literal #{text}" do
+      expect_raises(Filament::Filter::ParserError, /Invalid integer literal/) do
+        Filament::Filter::Parser.parse("tcp.dst_port == #{text}")
+      end
+    end
+  end
+
   it "still accepts complete expressions" do
     ["tcp", "(tcp or udp) and dns", "not (tcp)", "tcp.dst_port == 80 and udp"].each do |query|
       Filament::Filter::Parser.parse(query).should_not be_nil
@@ -140,6 +156,18 @@ describe Filament::Filter::FilterVM do
     ast = Filament::Filter::Parser.parse("tcp and tcp.dst_port == 80")
     compiled = Filament::Filter::Compiler.compile(ast)
     Filament::Filter::FilterVM.match?(compiled, decoded).should be_false
+  end
+
+  {
+    "eth.type == 0x0800"    => true,
+    "eth.type == 0x86dd"    => false,
+    "tcp.dst_port == 0x1bb" => true,
+    "tcp.dst_port == 0"     => false,
+  }.each do |query, expected|
+    it "evaluates hex literal query '#{query}' as #{expected}" do
+      compiled = Filament::Filter::Compiler.compile(Filament::Filter::Parser.parse(query))
+      Filament::Filter::FilterVM.match?(compiled, decoded).should eq(expected)
+    end
   end
 
   # Regression: 'in <CIDR>' never matched because the VM read an unrelated
