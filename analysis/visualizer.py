@@ -52,7 +52,7 @@ class ForensicVisualizer:
         min_seq = min(p[1] for p in tcp_pts)
         max_seq = max(p[1] for p in tcp_pts)
 
-        t_range = max(max_t - min_t, 0.001)
+        t_range = (max_t - min_t) or 1.0
         seq_range = max(max_seq - min_seq, 1)
 
         margin_left = 70

@@ -27,3 +27,17 @@ class TimelineTests(unittest.TestCase):
         root = ElementTree.fromstring(ForensicVisualizer(records).render_tcp_timeline_svg())
         self.assertEqual(root.tag, SVG + "svg")
         self.assertEqual(len(root.findall(SVG + "circle")), 2)
+
+
+    def test_short_capture_uses_the_full_time_axis(self):
+        a = {"tcp.seq": 10, "timestamp_sec": 10.0}
+        b = {"tcp.seq": 20, "timestamp_sec": 10.0001}
+        root = ElementTree.fromstring(ForensicVisualizer([a, b]).render_tcp_timeline_svg())
+        self.assertEqual([point.get("cx") for point in root.findall(SVG + "circle")],
+                         ["70.0", "770.0"])
+
+    def test_identical_timestamps_use_one_valid_position(self):
+        records = [{"tcp.seq": seq, "timestamp_sec": 10.0} for seq in (10, 20)]
+        root = ElementTree.fromstring(ForensicVisualizer(records).render_tcp_timeline_svg())
+        self.assertEqual([point.get("cx") for point in root.findall(SVG + "circle")],
+                         ["70.0", "70.0"])
