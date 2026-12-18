@@ -41,7 +41,11 @@ class ForensicVisualizer:
                 tcp_pts.append((rel_t, seq, is_retrans))
 
         if not tcp_pts:
-            return '<svg width="400" height="100"><text x="20" y="50">No TCP sequence data found</text></svg>'
+            return (
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">'
+                f'<text x="{width / 2:g}" y="{height / 2:g}" text-anchor="middle">'
+                'No TCP sequence data found</text></svg>'
+            )
 
         min_t = min(p[0] for p in tcp_pts)
         max_t = max(p[0] for p in tcp_pts)
