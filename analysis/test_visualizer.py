@@ -41,3 +41,22 @@ class TimelineTests(unittest.TestCase):
         root = ElementTree.fromstring(ForensicVisualizer(records).render_tcp_timeline_svg())
         self.assertEqual([point.get("cx") for point in root.findall(SVG + "circle")],
                          ["70.0", "70.0"])
+
+    def test_missing_or_nonfinite_measurements_do_not_hide_valid_points(self):
+        records = [
+            {"tcp.seq": 8, "timestamp_sec": float("nan")},
+            {"tcp.seq": None, "timestamp_sec": 9.5},
+            {"tcp.seq": 10, "timestamp_sec": 10.0},
+            {"tcp.seq": 12, "timestamp_sec": float("inf")},
+            {"tcp.seq": 20, "timestamp_sec": 11.0},
+        ]
+        root = ElementTree.fromstring(ForensicVisualizer(records).render_tcp_timeline_svg())
+        self.assertEqual([point.get("cx") for point in root.findall(SVG + "circle")],
+                         ["70.0", "770.0"])
+
+    def test_only_invalid_measurements_render_the_empty_view(self):
+        records = [{"tcp.seq": "missing", "timestamp_sec": 10.0},
+                   {"tcp.seq": 10, "timestamp_sec": float("-inf")}]
+        root = ElementTree.fromstring(ForensicVisualizer(records).render_tcp_timeline_svg())
+        self.assertEqual(root.find(SVG + "text").text, "No TCP sequence data found")
+        self.assertEqual(root.findall(SVG + "circle"), [])
