@@ -31,8 +31,13 @@ class ForensicVisualizer:
 
         for r in self.records:
             if "tcp.seq" in r and "timestamp_sec" in r:
-                t = float(r["timestamp_sec"])
-                seq = int(r["tcp.seq"])
+                try:
+                    t = float(r["timestamp_sec"])
+                    seq = int(r["tcp.seq"])
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if not math.isfinite(t):
+                    continue
                 is_retrans = bool(r.get("is_retransmission", False))
 
                 if base_time is None:
